@@ -1,6 +1,6 @@
-# dev-cli
+# dotagents-cli
 
-`dev-cli` is a command-line tool for selectively downloading and installing files and folders from a remote GitHub-backed resource registry into the current working directory.
+`dotagents-cli` is a command-line tool for selectively downloading and installing files from a remote GitHub-backed resource registry into the current working directory.
 
 The CLI only contains the downloader/installer. Resource content, descriptions, and file mappings live in a separate registry repository. The CLI reads that repository's manifest (`registry.json`) and fetches individual files from GitHub Raw URLs. Adding resources to the registry does not require changing the CLI.
 
@@ -22,9 +22,9 @@ The CLI only contains the downloader/installer. Resource content, descriptions, 
 ├── src/
 │   ├── index.ts        # CLI entry point and command registration
 │   ├── config.ts       # Registry configuration and URL derivation
-│   ├── commands/       # Command definitions (empty for now)
-│   ├── services/       # Registry, download, and installation logic (empty for now)
-│   ├── schemas/        # Zod schemas and inferred types (empty for now)
+│   ├── commands/       # Command definitions
+│   ├── services/       # Registry, download, and installation logic
+│   ├── schemas/        # Zod schemas and inferred types
 │   └── utils/          # Shared filesystem/path helpers (empty for now)
 ├── tests/              # Vitest tests (empty for now)
 ├── AGENTS.md           # Instructions for AI coding agents
@@ -65,7 +65,25 @@ npm run build
 npm start -- --help
 ```
 
-The package exposes a `dev-cli` binary pointing to `dist/index.js` for use through the npm `bin` mechanism.
+The package exposes a `dotagents-cli` binary pointing to `dist/index.js` for use through the npm `bin` mechanism.
+
+## Commands
+
+- `dotagents-cli init [--harness <opencode|claude-code|codex>] [--profile <name>]` installs a registry-defined profile.
+- `dotagents-cli skills|agents|commands|configs [--harness <harness>]` interactively selects resources of that type.
+- `dotagents-cli list [--harness <harness>]` selects a resource category and then resources.
+
+Without `--harness`, a harness is selected interactively. Interactive resource selections support multiple items. Existing destination files are never overwritten.
+
+The registry manifest uses version 2. Each item has `name`, `description`, `type` (`skills`, `instructions`, `commands`, or `configuration`), `tags`, and `files`; each file maps `source` to `targets` keyed by harness. Profiles are a top-level optional map from profile names to resource IDs:
+
+```json
+"profiles": {
+  "minimal": ["agents", "opencode-config"]
+}
+```
+
+Profile names and their resource IDs are registry-owned. Until the registry includes `profiles`, `init` reports that no profiles are available.
 
 ## Registry configuration
 
@@ -75,10 +93,18 @@ Registry URLs are centralized in `src/config.ts`. The registry repository is not
 - `DEV_CLI_REGISTRY_REPOSITORY`
 - `DEV_CLI_REGISTRY_REF`
 
+The CLI automatically loads a `.env` file from the current working directory on startup. Values already set in the shell take precedence over values from `.env`. For example:
+
+```dotenv
+DEV_CLI_REGISTRY_OWNER=agnav
+DEV_CLI_REGISTRY_REPOSITORY=dotagents
+DEV_CLI_REGISTRY_REF=main
+```
+
 The base URL is derived as `https://raw.githubusercontent.com/<owner>/<repository>/<ref>`, with the manifest at `<baseUrl>/registry.json`.
 
 ## Current status
 
 This repository is an initialized scaffold. It provides the project structure, tooling, build, type checking, test runner, a minimal Commander entry point, and centralized registry configuration only.
 
-Resource listing, adding, downloading, installation, interactive selection, and all other CLI commands are planned but **not implemented** yet.
+The CLI validates registry data before use, downloads all selected files before writing, rejects unsafe paths and duplicate targets, and refuses to overwrite existing files.
