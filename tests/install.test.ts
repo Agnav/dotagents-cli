@@ -27,6 +27,37 @@ describe('installResources', () => {
     expect([...await readFile(join(directory, 'AGENTS.md'))]).toEqual([0, 255, 7]);
   });
 
+  it('starts all downloads concurrently before waiting for responses', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'dotagents-cli-'));
+    const twoFiles: RegistryItem = {
+      ...item,
+      files: [
+        { source: 'resources/one.md', targets: { codex: 'one.md' } },
+        { source: 'resources/two.md', targets: { codex: 'two.md' } },
+      ],
+    };
+    const pending: Array<(response: Response) => void> = [];
+    let allStarted!: () => void;
+    const started = new Promise<void>((resolve) => { allStarted = resolve; });
+    const fetcher = vi.fn(() => new Promise<Response>((resolve) => {
+      pending.push(resolve);
+      if (pending.length === 2) allStarted();
+    }));
+
+    const install = installResources(
+      [['agents', twoFiles]],
+      'codex',
+      'https://registry.test/ref',
+      directory,
+      fetcher,
+    );
+
+    await started;
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    pending.forEach((resolve, index) => resolve(new Response(`file ${index}`)));
+    await expect(install).resolves.toBe(2);
+  });
+
   it('rejects traversal', async () => {
     directory = await mkdtemp(join(tmpdir(), 'dotagents-cli-'));
     const unsafe: RegistryItem = {

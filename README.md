@@ -1,6 +1,6 @@
-# dotagents-cli
+# dtg
 
-`dotagents-cli` is a command-line tool for selectively downloading and installing files from a remote GitHub-backed resource registry into the current working directory.
+`dtg` is a command-line tool for selectively downloading and installing files from a remote GitHub-backed resource registry into the current working directory.
 
 The CLI only contains the downloader/installer. Resource content, descriptions, and file mappings live in a separate registry repository. The CLI reads that repository's manifest (`registry.json`) and fetches individual files from GitHub Raw URLs. Adding resources to the registry does not require changing the CLI.
 
@@ -65,13 +65,13 @@ npm run build
 npm start -- --help
 ```
 
-The package exposes a `dotagents-cli` binary pointing to `dist/index.js` for use through the npm `bin` mechanism.
+The package exposes a `dtg` binary pointing to `dist/index.js` for use through the npm `bin` mechanism.
 
 ## Commands
 
-- `dotagents-cli init [--harness <opencode|claude-code|codex>] [--profile <name>]` installs a registry-defined profile.
-- `dotagents-cli skills|agents|commands|configs [--harness <harness>]` interactively selects resources of that type.
-- `dotagents-cli list [--harness <harness>]` selects a resource category and then resources.
+- `dtg init [--harness <opencode|claude-code|codex>] [--profile <name|custom>]` installs a registry-defined profile or builds a custom selection.
+- `dtg skills|agents|commands|configs [--harness <harness>]` interactively selects resources of that type.
+- `dtg list [--harness <harness>]` selects a resource category and then resources.
 
 Without `--harness`, a harness is selected interactively. Interactive resource selections support multiple items. Existing destination files are never overwritten.
 
@@ -83,7 +83,7 @@ The registry manifest uses version 2. Each item has `name`, `description`, `type
 }
 ```
 
-Profile names and their resource IDs are registry-owned. Until the registry includes `profiles`, `init` reports that no profiles are available.
+Registry profile names and their resource IDs are registry-owned. The built-in `custom` profile remains available without a registry `profiles` section: it prompts in order for skills, commands, and agents, then automatically includes the single config resource that supports the selected harness. Each harness must have exactly one matching config.
 
 ## Registry configuration
 
@@ -102,9 +102,5 @@ DEV_CLI_REGISTRY_REF=main
 ```
 
 The base URL is derived as `https://raw.githubusercontent.com/<owner>/<repository>/<ref>`, with the manifest at `<baseUrl>/registry.json`.
-
-## Current status
-
-This repository is an initialized scaffold. It provides the project structure, tooling, build, type checking, test runner, a minimal Commander entry point, and centralized registry configuration only.
 
 The CLI validates registry data before use, downloads all selected files before writing, rejects unsafe paths and duplicate targets, and refuses to overwrite existing files.

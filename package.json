@@ -1,11 +1,11 @@
 {
-  "name": "dotagents-cli",
+  "name": "dtg",
   "version": "0.1.0",
   "description": "CLI for downloading and installing selected resources from a remote GitHub-backed registry.",
   "private": true,
   "type": "module",
   "bin": {
-    "dotagents-cli": "dist/index.js"
+    "dtg": "dist/index.js"
   },
   "files": [
     "dist"

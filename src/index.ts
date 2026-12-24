@@ -22,7 +22,7 @@ const categoryLabels: Record<ResourceCategory, string> = {
 
 const program = new Command();
 program
-  .name('dotagents-cli')
+  .name('dtg')
   .description('Select and install resources from a dotagents registry.')
   .option('--harness <harness>', 'Target harness (opencode, claude-code, codex)')
   .option('--profile <profile>', 'Install a registry-defined profile');
@@ -43,13 +43,19 @@ async function run(
   if (profileMode) {
     const profileName = options.profile ?? await chooseProfile(registry.profiles);
     if (!profileName) return;
-    const ids = registry.profiles[profileName];
-    if (!ids) throw new Error(`Profile "${profileName}" is not defined in the registry.`);
-    items = ids.map((id) => {
-      const item = registry.items[id];
-      if (!item) throw new Error(`Profile "${profileName}" references unknown resource "${id}".`);
-      return [id, item];
-    });
+    if (profileName === 'custom') {
+      const customItems = await chooseCustomResources(registry.items, harness);
+      if (!customItems) return;
+      items = customItems;
+    } else {
+      const ids = registry.profiles[profileName];
+      if (!ids) throw new Error(`Profile "${profileName}" is not defined in the registry.`);
+      items = ids.map((id) => {
+        const item = registry.items[id];
+        if (!item) throw new Error(`Profile "${profileName}" references unknown resource "${id}".`);
+        return [id, item];
+      });
+    }
   } else {
     const matching = Object.entries(registry.items).filter(([, item]) => item.type === category);
     if (matching.length === 0) throw new Error(`The registry has no ${categoryLabels[category!].toLowerCase()} resources.`);
@@ -86,15 +92,51 @@ async function chooseHarness(value?: string): Promise<Harness | undefined> {
 }
 
 async function chooseProfile(profiles: Record<string, string[]>): Promise<string | undefined> {
-  const names = Object.keys(profiles);
-  if (!names.length) {
-    throw new Error('No profiles are defined in this registry yet. Add a "profiles" map to registry.json.');
-  }
+  const names = ['custom', ...Object.keys(profiles).filter((name) => name !== 'custom')];
   const selected = await p.select({
     message: 'Choose a profile',
     options: names.map((value) => ({ value, label: value })),
   });
   return p.isCancel(selected) ? undefined : selected;
+}
+
+async function chooseCustomResources(
+  registryItems: Record<string, RegistryItem>,
+  harness: Harness,
+): Promise<Array<[string, RegistryItem]> | undefined> {
+  const selected: Array<[string, RegistryItem]> = [];
+  for (const category of ['skills', 'commands', 'instructions'] satisfies ResourceCategory[]) {
+    const available = Object.entries(registryItems).filter(
+      ([, item]) => item.type === category && item.files.some((file) => file.targets[harness]),
+    );
+    if (!available.length) {
+      if (category === 'instructions') {
+        throw new Error(`No agents are available for the ${harness} harness.`);
+      }
+      p.log.warn(`No ${categoryLabels[category].toLowerCase()} are available for ${harness}.`);
+      continue;
+    }
+    const choices = await p.multiselect({
+      message: `Choose ${categoryLabels[category].toLowerCase()}`,
+      options: available.map(([value, item]) => ({
+        value,
+        label: item.name,
+        hint: item.description,
+      })),
+      required: true,
+    });
+    if (p.isCancel(choices)) return undefined;
+    selected.push(...choices.map((id) => [id, registryItems[id]!] as [string, RegistryItem]));
+  }
+
+  const configs = Object.entries(registryItems).filter(
+    ([, item]) => item.type === 'configuration' && item.files.some((file) => file.targets[harness]),
+  );
+  if (configs.length !== 1) {
+    throw new Error(`Expected exactly one config for ${harness}, but found ${configs.length}.`);
+  }
+  selected.push(configs[0]!);
+  return selected;
 }
 
 function addCategoryCommand(name: string, category: ResourceCategory): void {

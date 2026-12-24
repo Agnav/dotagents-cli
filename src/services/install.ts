@@ -19,7 +19,7 @@ export async function installResources(
   fetcher: typeof fetch = fetch,
 ): Promise<number> {
   const root = await realpath(cwd);
-  const planned: Array<{ destination: string; content: ArrayBuffer }> = [];
+  const downloads: Array<{ source: string; destination: string }> = [];
   const destinations = new Set<string>();
 
   for (const [, item] of items) {
@@ -36,11 +36,15 @@ export async function installResources(
       if (destinations.has(destination)) throw new Error(`Multiple resources target "${target}".`);
       destinations.add(destination);
 
-      const response = await fetcher(`${baseUrl}/${source.split('/').map(encodeURIComponent).join('/')}`);
-      if (!response.ok) throw new Error(`Could not download "${source}" (HTTP ${response.status}).`);
-      planned.push({ destination, content: await response.arrayBuffer() });
+      downloads.push({ source, destination });
     }
   }
+
+  const planned = await Promise.all(downloads.map(async ({ source, destination }) => {
+    const response = await fetcher(`${baseUrl}/${source.split('/').map(encodeURIComponent).join('/')}`);
+    if (!response.ok) throw new Error(`Could not download "${source}" (HTTP ${response.status}).`);
+    return { destination, content: await response.arrayBuffer() };
+  }));
 
   for (const entry of planned) {
     const parent = dirname(entry.destination);
